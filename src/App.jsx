@@ -2401,6 +2401,10 @@ function RoladorDados({ onClose }) {
     cursor: "pointer",
   });
 
+// ═══════════════════════════════════════════════════
+// PARTE 2/3 — Poderes, Condições, Magias
+// ═══════════════════════════════════════════════════
+
   return (
     <Modal
       titulo="🎲 Rolador de Dados"
@@ -3638,9 +3642,6 @@ O backup contém todos os perfis salvos neste navegador.
 </div></>
   );
 }
-// ═══════════════════════════════════════════════════
-// PARTE 2/3 — Poderes, Condições, Magias
-// ═══════════════════════════════════════════════════
 
 // ─── CARD PODER ──────────────────────────────────────────────────────────────
 
@@ -4242,9 +4243,6 @@ function AbaGrimorio({ magias, onChange, cdMagia, magiaConfig, onConfigChange, a
     </>
   );
 }
-// ═══════════════════════════════════════════════════
-// PARTE 3/3 — App Principal e Abas
-// ═══════════════════════════════════════════════════
 
 function confirmarRemocao(tipo, nome) {
   const nomeLimpo = String(nome || "").trim();
@@ -4815,6 +4813,10 @@ function ModalCena({ cena, onUpdateCena, onClose, initialCena }) { // NOVA PROP
     </Modal>
   );
 }
+
+// ═══════════════════════════════════════════════════
+// PARTE 3/3 — App Principal e Abas
+// ═══════════════════════════════════════════════════
 
 function ControleRodada({ cena, onUpdateCena }) {
   const ativa = cena?.ativa === true;
