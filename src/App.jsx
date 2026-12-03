@@ -3301,9 +3301,30 @@ function TelaPerfil({ onEntrar }) {
           typeof fichasImportadas === "object" &&
           !Array.isArray(fichasImportadas);
 
-        if (!formatoValido) {
-          throw new Error("Arquivo de backup inválido.");
-        }
+          if (!formatoValido) {
+            throw new Error("Arquivo de backup inválido.");
+          }
+          
+          // Prepara e normaliza as fichas antes de alterar os dados salvos.
+          // Assim, se alguma ficha causar um erro, os perfis atuais ainda ficam intactos.
+          const fichasPreparadas = new Map();
+          
+          perfisImportados.forEach(perfil => {
+            const dadosFicha = fichasImportadas[perfil];
+          
+            if (
+              dadosFicha &&
+              typeof dadosFicha === "object" &&
+              !Array.isArray(dadosFicha)
+            ) {
+              fichasPreparadas.set(
+                perfil,
+                JSON.stringify(normalizarFicha(dadosFicha))
+              );
+            }
+          });
+          
+          const confirmou = confirm(
 
         const confirmou = confirm(
           "Restaurar este backup?\n\n" +
@@ -3313,32 +3334,57 @@ function TelaPerfil({ onEntrar }) {
 
         if (!confirmou) return;
 
-        // Remove as fichas atualmente salvas.
-        perfis.forEach(perfil => {
-          localStorage.removeItem(`t20:ficha:${perfil}`);
-        });
+        // Guarda os dados atuais antes de começar a restauração.
+        const chaveListaPerfis = "t20:perfis";
+        const nomesAfetados = new Set([
+          ...perfis,
+          ...perfisImportados,
+        ]);
 
-        // Salva a nova lista de perfis.
-        localStorage.setItem(
-          "t20:perfis",
-          JSON.stringify(perfisImportados)
+        const valoresAnteriores = new Map();
+        valoresAnteriores.set(
+          chaveListaPerfis,
+          localStorage.getItem(chaveListaPerfis)
         );
 
-        // Salva cada ficha que existir dentro do backup.
-        perfisImportados.forEach(perfil => {
-          const dadosFicha = fichasImportadas[perfil];
-
-          if (
-            dadosFicha &&
-            typeof dadosFicha === "object" &&
-            !Array.isArray(dadosFicha)
-          ) {
-            localStorage.setItem(
-              `t20:ficha:${perfil}`,
-              JSON.stringify(normalizarFicha(dadosFicha))
-            );
-          }
+        nomesAfetados.forEach(perfil => {
+          const chaveFicha = `t20:ficha:${perfil}`;
+          valoresAnteriores.set(chaveFicha, localStorage.getItem(chaveFicha));
         });
+
+        try {
+          // Remove as fichas antigas e quaisquer fichas antigas
+          // com nomes que serão usados pelo backup.
+          nomesAfetados.forEach(perfil => {
+            localStorage.removeItem(`t20:ficha:${perfil}`);
+          });
+
+          // Grava as fichas novas que foram preparadas.
+          fichasPreparadas.forEach((dadosFicha, perfil) => {
+            localStorage.setItem(`t20:ficha:${perfil}`, dadosFicha);
+          });
+
+          // Atualiza a lista de perfis por último.
+          localStorage.setItem(
+            chaveListaPerfis,
+            JSON.stringify(perfisImportados)
+          );
+        } catch (erroGravacao) {
+          // Se a gravação falhar, tenta devolver os dados anteriores.
+          valoresAnteriores.forEach((valor, chave) => {
+            try {
+              if (valor === null) {
+                localStorage.removeItem(chave);
+              } else {
+                localStorage.setItem(chave, valor);
+              }
+            } catch {
+              // Continua tentando restaurar as outras chaves.
+            }
+          });
+
+          throw erroGravacao;
+        }
 
         setPerfis(perfisImportados);
         setNome("");
