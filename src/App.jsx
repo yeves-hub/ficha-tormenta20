@@ -3323,9 +3323,7 @@ function TelaPerfil({ onEntrar }) {
               );
             }
           });
-          
-          const confirmou = confirm(
-
+                    
         const confirmou = confirm(
           "Restaurar este backup?\n\n" +
           "Os perfis atuais deste navegador serão substituídos. " +
@@ -5112,14 +5110,91 @@ export default function App() {
       try {
         const dados = JSON.parse(e.target.result);
 
-        const fichaImportada =
-          dados?.ficha && typeof dados.ficha === "object"
-            ? dados.ficha
-            : dados; // aceita arquivo "cru" também
-
-        if (!fichaImportada || typeof fichaImportada !== "object") {
-          throw new Error("formato inválido");
+        const ehObjeto = valor =>
+        valor !== null &&
+        typeof valor === "object" &&
+        !Array.isArray(valor);
+      
+      const fichaImportada =
+        ehObjeto(dados) && ehObjeto(dados.ficha)
+          ? dados.ficha
+          : dados; // aceita backup com "ficha" ou ficha crua
+      
+      if (!ehObjeto(fichaImportada)) {
+        throw new Error("A ficha precisa ser um objeto JSON.");
+      }
+      
+      // Evita aceitar um JSON qualquer como se fosse uma ficha.
+      const camposReconhecidos = [
+        "nome",
+        "raca",
+        "classe",
+        "classes",
+        "atributos",
+        "pv",
+        "pm",
+        "pericias",
+        "armas",
+        "armaduras",
+        "itens",
+        "poderes",
+        "magias",
+      ];
+      
+      const pareceFicha = camposReconhecidos.some(campo =>
+        Object.prototype.hasOwnProperty.call(fichaImportada, campo)
+      );
+      
+      if (!pareceFicha) {
+        throw new Error("O arquivo não contém os dados esperados de uma ficha.");
+      }
+      
+      // Se um campo de lista existir, ele precisa realmente ser uma lista.
+      const camposDeLista = [
+        "classes",
+        "armas",
+        "armaduras",
+        "itens",
+        "poderes",
+        "condicoes",
+        "magias",
+      ];
+      
+      for (const campo of camposDeLista) {
+        if (
+          Object.prototype.hasOwnProperty.call(fichaImportada, campo) &&
+          !Array.isArray(fichaImportada[campo])
+        ) {
+          throw new Error(`O campo "${campo}" precisa ser uma lista.`);
         }
+      }
+      
+      // Estes campos devem ser objetos, não textos, números ou listas.
+      const camposDeObjeto = [
+        "atributos",
+        "pv",
+        "pvt",
+        "pm",
+        "pmt",
+        "pericias",
+        "defesaComp",
+        "evolucao",
+        "cena",
+        "dinheiro",
+        "carga",
+        "avatar",
+        "magiaConfig",
+      ];
+      
+      for (const campo of camposDeObjeto) {
+        if (
+          Object.prototype.hasOwnProperty.call(fichaImportada, campo) &&
+          !ehObjeto(fichaImportada[campo])
+        ) {
+          throw new Error(`O campo "${campo}" está em formato inválido.`);
+        }
+      }
+      
 
         if (
           !confirm(
