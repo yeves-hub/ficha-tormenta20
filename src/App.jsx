@@ -4898,12 +4898,93 @@ function ControleRodada({ cena, onUpdateCena }) {
 }
 
 function normalizarFicha(dados) {
+  const lista = valor => (Array.isArray(valor) ? valor : []);
   if (!dados || typeof dados !== "object" || Array.isArray(dados)) {
     return criarFichaInicial();
   }
   const fichaBase = criarFichaInicial();
   const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
-  const lista = v => (Array.isArray(v) ? v : []);
+  const ehRegistro = valor =>
+  valor !== null &&
+  typeof valor === "object" &&
+  !Array.isArray(valor);
+
+  const gerarIdUnico = idsUsados => {
+    let id;
+  
+    do {
+      id = Date.now() + Math.random();
+    } while (idsUsados.has(String(id)));
+  
+    return id;
+  };
+  
+  const normalizarRegistros = valor => {
+    if (!Array.isArray(valor)) return [];
+  
+    const idsUsados = new Set();
+  
+    return valor
+      .filter(ehRegistro)
+      .map(registro => {
+        const idRecebido = registro.id;
+  
+        const idValido =
+          (typeof idRecebido === "string" && idRecebido.trim() !== "") ||
+          (typeof idRecebido === "number" && Number.isFinite(idRecebido));
+  
+        const idPodeSerUsado =
+          idValido && !idsUsados.has(String(idRecebido));
+  
+        const id = idPodeSerUsado
+          ? idRecebido
+          : gerarIdUnico(idsUsados);
+  
+        idsUsados.add(String(id));
+  
+        return {
+          ...registro,
+          id,
+        };
+      });
+  };
+
+  const ehObjeto = valor =>
+  valor !== null &&
+  typeof valor === "object" &&
+  !Array.isArray(valor);
+
+const textoSeguro = (valor, padrao = "") => {
+  if (typeof valor === "string") return valor;
+  if (typeof valor === "number" && Number.isFinite(valor)) {
+    return String(valor);
+  }
+  return padrao;
+};
+
+const numeroSeguro = (valor, padrao = "") => {
+  if (valor === "") return "";
+  if (valor === null || valor === undefined) return padrao;
+
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numero : padrao;
+};
+
+const normalizarId = (valor, gerarId, idsUsados) => {
+  let id =
+    (typeof valor === "string" && valor.trim() !== "") ||
+    (typeof valor === "number" && Number.isFinite(valor))
+      ? valor
+      : gerarId();
+
+  while (idsUsados.has(String(id))) {
+    id = gerarId();
+  }
+
+  idsUsados.add(String(id));
+  return id;
+};
+
 
   const periciasCompletas = { ...fichaBase.pericias };
   Object.keys(obj(dados.pericias)).forEach(k => {
@@ -4912,20 +4993,108 @@ function normalizarFicha(dados) {
     }
   });
 
-  let classesMigradas;
-  if (Array.isArray(dados.classes) && dados.classes.length > 0) {
-    classesMigradas = dados.classes;
-  } else {
-    classesMigradas = [{
-      id: Date.now() + Math.random(),
-      nome: dados.classe || "",
-      nivel: dados.nivel || 1,
-      pvInicial: dados.evolucao?.pvInicial || 0,
-      pvNivel:   dados.evolucao?.pvPorNivel || 0,
-      pmInicial: dados.evolucao?.pmInicial || 0,
-      pmNivel:   dados.evolucao?.pmPorNivel || 0,
-    }];
-  }
+  const classesOriginais = lista(dados.classes).filter(ehObjeto);
+
+  const dadosClasses =
+    classesOriginais.length > 0
+      ? classesOriginais
+      : [{
+          nome: dados.classe || "",
+          nivel: dados.nivel || 1,
+          pvInicial: dados.evolucao?.pvInicial || 0,
+          pvNivel: dados.evolucao?.pvPorNivel || 0,
+          pmInicial: dados.evolucao?.pmInicial || 0,
+          pmNivel: dados.evolucao?.pmPorNivel || 0,
+        }];
+
+  const idsClasses = new Set();
+
+  const classesNormalizadas = dadosClasses.map(classe => {
+    const base = classeVazia();
+    const nivel = numeroSeguro(classe.nivel, 1);
+
+    return {
+      ...base,
+      ...classe,
+      id: normalizarId(classe.id, () => classeVazia().id, idsClasses),
+      nome: textoSeguro(classe.nome),
+      nivel:
+        nivel === ""
+          ? 1
+          : Math.max(1, Math.floor(Number(nivel) || 1)),
+      pvInicial: numeroSeguro(classe.pvInicial, 0),
+      pvNivel: numeroSeguro(classe.pvNivel, 0),
+      pmInicial: numeroSeguro(classe.pmInicial, 0),
+      pmNivel: numeroSeguro(classe.pmNivel, 0),
+    };
+  });
+
+  const idsArmas = new Set();
+
+  const armasNormalizadas = lista(dados.armas)
+    .filter(ehObjeto)
+    .map(arma => {
+      const base = armaVazia();
+
+      return {
+        ...base,
+        ...arma,
+        id: normalizarId(arma.id, () => armaVazia().id, idsArmas),
+        nome: textoSeguro(arma.nome),
+        teste: textoSeguro(arma.teste),
+        dano: textoSeguro(arma.dano),
+        critico: textoSeguro(arma.critico),
+        tipo: textoSeguro(arma.tipo),
+        alcance: textoSeguro(arma.alcance),
+      };
+    });
+
+  const idsArmaduras = new Set();
+
+  const armadurasNormalizadas = lista(dados.armaduras)
+    .filter(ehObjeto)
+    .map(armadura => {
+      const base = armaduraVazia();
+      const tipo =
+        armadura.tipo === "escudo" || armadura.tipo === "armadura"
+          ? armadura.tipo
+          : "armadura";
+
+      return {
+        ...base,
+        ...armadura,
+        id: normalizarId(
+          armadura.id,
+          () => armaduraVazia().id,
+          idsArmaduras
+        ),
+        nome: textoSeguro(armadura.nome),
+        tipo,
+        defesa: numeroSeguro(armadura.defesa, base.defesa ?? ""),
+        penalidade: numeroSeguro(
+          armadura.penalidade,
+          base.penalidade ?? ""
+        ),
+      };
+    });
+
+  const idsItens = new Set();
+
+  const itensNormalizados = lista(dados.itens)
+    .filter(ehObjeto)
+    .map(item => {
+      const base = itemVazio();
+
+      return {
+        ...base,
+        ...item,
+        id: normalizarId(item.id, () => itemVazio().id, idsItens),
+        descricao: textoSeguro(item.descricao),
+        qtd: textoSeguro(item.qtd, textoSeguro(base.qtd, "1")),
+        espaco: numeroSeguro(item.espaco, base.espaco ?? ""),
+      };
+    });
+
 
   return {
     ...fichaBase,
@@ -4960,20 +5129,20 @@ function normalizarFicha(dados) {
       },
       efeitos: lista(dados.cena?.efeitos),
     },
-    classes:   classesMigradas,
+    classes:   classesNormalizadas,
     pericias:  periciasCompletas,
-    armas:     lista(dados.armas),
-    armaduras: lista(dados.armaduras),
-    itens:     lista(dados.itens),
+    armas:     armasNormalizadas,
+    armaduras: armadurasNormalizadas,
+    itens:     itensNormalizados,
     dinheiro: {
       TC: Math.max(0, Number(dados.dinheiro?.TC) || 0),
       TS: Math.max(0, Number(dados.dinheiro?.TS) || 0),
       TO: Math.max(0, Number(dados.dinheiro?.TO) || 0),
       TL: Math.max(0, Number(dados.dinheiro?.TL) || 0),
     },
-    poderes:   lista(dados.poderes),
-    condicoes: lista(dados.condicoes),
-    magias:    lista(dados.magias),
+    poderes:   normalizarRegistros(dados.poderes),
+    condicoes: normalizarRegistros(dados.condicoes),
+    magias:    normalizarRegistros(dados.magias),
     magiaConfig: { ...fichaBase.magiaConfig, ...obj(dados.magiaConfig || dados.magia) },
     usaMagia:  typeof dados.usaMagia === "boolean" ? dados.usaMagia : false,
   };
