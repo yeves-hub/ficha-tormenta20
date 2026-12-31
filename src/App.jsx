@@ -213,7 +213,12 @@ const sLogin = {
 };
 
 const armaVazia     = () => ({ id:Date.now()+Math.random(), nome:"", teste:"", dano:"", critico:"", tipo:"", alcance:"" });
-const itemVazio     = () => ({ id:Date.now()+Math.random(), descricao:"", qtd:"", espaco:"" });
+const itemVazio = () => ({
+  id: Date.now() + Math.random(),
+  descricao: "",
+  qtd: "",
+  espacoPorUnidade: "",
+});
 const fonteCargaVazia = () => ({
   id: Date.now() + Math.random(),
   nome: "",
@@ -5081,20 +5086,58 @@ const normalizarId = (valor, gerarId, idsUsados) => {
   const idsItens = new Set();
 
   const itensNormalizados = lista(dados.itens)
-    .filter(ehObjeto)
-    .map(item => {
-      const base = itemVazio();
+  .filter(ehObjeto)
+  .map(item => {
+    const base = itemVazia();
 
-      return {
-        ...base,
-        ...item,
-        id: normalizarId(item.id, () => itemVazio().id, idsItens),
-        descricao: textoSeguro(item.descricao),
-        qtd: textoSeguro(item.qtd, textoSeguro(base.qtd, "1")),
-        espaco: numeroSeguro(item.espaco, base.espaco ?? ""),
-      };
-    });
+    const temEspacoPorUnidade =
+      item.espacoPorUnidade !== "" &&
+      item.espacoPorUnidade !== null &&
+      item.espacoPorUnidade !== undefined;
 
+    const quantidadeOriginal = textoSeguro(
+      item.qtd,
+      textoSeguro(base.qtd, "1")
+    );
+
+    const quantidadeNumerica = parseFloat(quantidadeOriginal);
+    const espacoAntigo = Number(item.espaco);
+    const temEspacoAntigo =
+      Number.isFinite(espacoAntigo) && espacoAntigo > 0;
+
+    // Se o item antigo não tinha quantidade válida, usa 1
+    // para preservar o espaço total que já estava salvo.
+    const quantidadeMigrada =
+      !temEspacoPorUnidade &&
+      !(quantidadeNumerica > 0) &&
+      temEspacoAntigo
+        ? "1"
+        : quantidadeOriginal;
+
+    const quantidadeParaConversao = parseFloat(quantidadeMigrada);
+
+    // Nas fichas antigas, "espaco" era o espaço total da linha.
+    // Divide pela quantidade para obter o espaço por unidade.
+    const espacoPorUnidade = temEspacoPorUnidade
+      ? item.espacoPorUnidade
+      : temEspacoAntigo
+        ? quantidadeParaConversao > 0
+          ? espacoAntigo / quantidadeParaConversao
+          : espacoAntigo
+        : "";
+
+    return {
+      ...base,
+      ...item,
+      id: normalizarId(item.id, () => itemVazia().id, idsItens),
+      descricao: textoSeguro(item.descricao),
+      qtd: quantidadeMigrada,
+      espacoPorUnidade: numeroSeguro(
+        espacoPorUnidade,
+        base.espacoPorUnidade ?? ""
+      ),
+    };
+  });
 
   return {
     ...fichaBase,
@@ -5737,12 +5780,16 @@ export default function App() {
   const cargaMax =
     limCarga * 2;
 
-  const totalEspaco =
+    const totalEspaco =
     (ficha.itens || []).reduce(
-      (acc, i) =>
-        acc + (parseFloat(i.espaco) || 0),
+      (acc, item) =>
+        acc +
+        (parseFloat(item.espacoPorUnidade) || 0) *
+          (parseFloat(item.qtd) || 0),
       0
     );
+
+
   const cargaMaxSegura =
     Math.max(1, cargaMax);
   
@@ -7598,50 +7645,195 @@ function renderizarAba(id) {
 
 
             <Secao icone="🎒" titulo="Itens & Equipamentos">
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 40px 40px 25px 25px", gap:4, marginBottom:6, fontFamily:"'Cinzel',serif", fontSize:8, letterSpacing:1, color:"#7a5020", textTransform:"uppercase", borderBottom:"1px solid #3a2a1066", paddingBottom:5 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr) 32px 32px 25px 25px",
+                  gap: 4,
+                  marginBottom: 6,
+                  fontFamily: "'Cinzel',serif",
+                  fontSize: 8,
+                  letterSpacing: 1,
+                  color: "#7a5020",
+                  textTransform: "uppercase",
+                  borderBottom: "1px solid #3a2a1066",
+                  paddingBottom: 5,
+                }}
+              >
                 <span>Item / Descrição</span>
-                <span style={{ textAlign:"center" }}>Qtd</span>
-                <span style={{ textAlign:"center" }}>Esp</span>
-                <span style={{ textAlign:"center" }}>Ord</span>
+                <span style={{ textAlign: "center" }}>Qtd</span>
+                <span style={{ textAlign: "center" }}>Esp/u</span>
+                <span style={{ textAlign: "center" }}>Ord</span>
                 <span />
               </div>
 
-              {(ficha.itens||[]).map((item, idx) => (
-                <div key={item.id} style={{ display:"grid", gridTemplateColumns:"1fr 40px 40px 25px 25px", gap:4, marginBottom:5, alignItems:"center" }}>
-                  <input value={item.descricao} placeholder="Poção de Cura, Corda..."
-                    onChange={e => setItem(item.id, "descricao", e.target.value)}
-                    style={{ background:"#0d070088", border:"1px solid #8b5e1a55", borderRadius:4, color:"#f0d8a0", fontFamily:"'Merriweather',Georgia,serif", fontSize:12, padding:"5px 6px", outline:"none", width:"100%", boxSizing:"border-box" }}
-                    onFocus={e => e.target.style.borderColor="#e8a020"}
-                    onBlur={e =>  e.target.style.borderColor="#8b5e1a55"} />
-                  <input value={item.qtd} placeholder="1"
-                    onChange={e => setItem(item.id, "qtd", e.target.value)}
-                    style={{ background:"#0d070088", border:"1px solid #8b5e1a55", borderRadius:4, color:"#f0d8a0", fontFamily:"'Cinzel',serif", fontSize:11, padding:"5px 4px", outline:"none", width:"100%", boxSizing:"border-box", textAlign:"center" }}
-                    onFocus={e => e.target.style.borderColor="#e8a020"}
-                    onBlur={e =>  e.target.style.borderColor="#8b5e1a55"} />
-                  <input type="number" value={item.espaco} placeholder="0.5"
-                    onChange={e => setItem(item.id, "espaco", e.target.value)}
-                    style={{ background:"#0d070088", border:"1px solid #8b5e1a55", borderRadius:4, color:corCarga, fontFamily:"'Cinzel',serif", fontSize:11, padding:"5px 4px", outline:"none", width:"100%", boxSizing:"border-box", textAlign:"center" }}
-                    onFocus={e => e.target.style.borderColor="#e8a020"}
-                    onBlur={e =>  e.target.style.borderColor="#8b5e1a55"} />
-                                    <div style={{ display:"flex", flexDirection:"column", gap:2 }}>
+              {(ficha.itens || []).map((item, idx) => (
+                <div
+                  key={item.id}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 1fr) 32px 32px 25px 25px",
+                    gap: 4,
+                    marginBottom: 5,
+                    alignItems: "center",
+                  }}
+                >
+                  <input
+                    value={item.descricao}
+                    placeholder="Poção de Cura, Corda..."
+                    onChange={e =>
+                      setItem(item.id, "descricao", e.target.value)
+                    }
+                    style={{
+                      background: "#0d070088",
+                      border: "1px solid #8b5e1a55",
+                      borderRadius: 4,
+                      color: "#f0d8a0",
+                      fontFamily: "'Merriweather',Georgia,serif",
+                      fontSize: 12,
+                      padding: "5px 6px",
+                      outline: "none",
+                      width: "100%",
+                      boxSizing: "border-box",
+                    }}
+                    onFocus={e => (e.target.style.borderColor = "#e8a020")}
+                    onBlur={e => (e.target.style.borderColor = "#8b5e1a55")}
+                  />
+
+                  <input
+                    value={item.qtd}
+                    placeholder="1"
+                    onChange={e =>
+                      setItem(item.id, "qtd", e.target.value)
+                    }
+                    style={{
+                      background: "#0d070088",
+                      border: "1px solid #8b5e1a55",
+                      borderRadius: 4,
+                      color: "#f0d8a0",
+                      fontFamily: "'Cinzel',serif",
+                      fontSize: 11,
+                      padding: "5px 4px",
+                      outline: "none",
+                      width: "100%",
+                      boxSizing: "border-box",
+                      textAlign: "center",
+                    }}
+                    onFocus={e => (e.target.style.borderColor = "#e8a020")}
+                    onBlur={e => (e.target.style.borderColor = "#8b5e1a55")}
+                  />
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={item.espacoPorUnidade ?? ""}
+                    placeholder="p/un"
+                    onChange={e =>
+                      setItem(item.id, "espacoPorUnidade", e.target.value)
+                    }
+                    style={{
+                      background: "#0d070088",
+                      border: "1px solid #8b5e1a55",
+                      borderRadius: 4,
+                      color: corCarga,
+                      fontFamily: "'Cinzel',serif",
+                      fontSize: 11,
+                      padding: "5px 4px",
+                      outline: "none",
+                      width: "100%",
+                      boxSizing: "border-box",
+                      textAlign: "center",
+                    }}
+                    onFocus={e => (e.target.style.borderColor = "#e8a020")}
+                    onBlur={e => (e.target.style.borderColor = "#8b5e1a55")}
+                  />
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     <button
                       onClick={() => moverItem(item.id, -1)}
                       disabled={idx === 0}
                       title="Mover para cima"
-                      style={{ height:12, borderRadius:3, border:"1px solid #8b5e1a55", background:"#0d070088", color:idx===0?"#3a2a10":"#c8922a", fontSize:9, lineHeight:1, cursor:idx===0?"not-allowed":"pointer", opacity:idx===0?0.4:1 }}
-                    >▲</button>
+                      style={{
+                        height: 12,
+                        borderRadius: 3,
+                        border: "1px solid #8b5e1a55",
+                        background: "#0d070088",
+                        color: idx === 0 ? "#3a2a10" : "#c8922a",
+                        fontSize: 9,
+                        lineHeight: 1,
+                        cursor: idx === 0 ? "not-allowed" : "pointer",
+                        opacity: idx === 0 ? 0.4 : 1,
+                      }}
+                    >
+                      ▲
+                    </button>
+
                     <button
                       onClick={() => moverItem(item.id, 1)}
-                      disabled={idx === (ficha.itens||[]).length - 1}
+                      disabled={idx === (ficha.itens || []).length - 1}
                       title="Mover para baixo"
-                      style={{ height:12, borderRadius:3, border:"1px solid #8b5e1a55", background:"#0d070088", color:idx===(ficha.itens||[]).length-1?"#3a2a10":"#c8922a", fontSize:9, lineHeight:1, cursor:idx===(ficha.itens||[]).length-1?"not-allowed":"pointer", opacity:idx===(ficha.itens||[]).length-1?0.4:1 }}
-                    >▼</button>
+                      style={{
+                        height: 12,
+                        borderRadius: 3,
+                        border: "1px solid #8b5e1a55",
+                        background: "#0d070088",
+                        color:
+                          idx === (ficha.itens || []).length - 1
+                            ? "#3a2a10"
+                            : "#c8922a",
+                        fontSize: 9,
+                        lineHeight: 1,
+                        cursor:
+                          idx === (ficha.itens || []).length - 1
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity: idx === (ficha.itens || []).length - 1 ? 0.4 : 1,
+                      }}
+                    >
+                      ▼
+                    </button>
                   </div>
-  
-                  <button onClick={() => removeItem(item.id)} style={{ width:24, height:26, borderRadius:4, border:"1px solid #5a1a1a", background:"#2a0d0d88", color:"#e06060", fontSize:13, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center" }}>✕</button>
+
+                  <button
+                    onClick={() => removeItem(item.id)}
+                    style={{
+                      width: 24,
+                      height: 26,
+                      borderRadius: 4,
+                      border: "1px solid #5a1a1a",
+                      background: "#2a0d0d88",
+                      color: "#e06060",
+                      fontSize: 13,
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
               ))}
-              <button onClick={addItem} style={{ marginTop:6, width:"100%", padding:"7px 0", background:"linear-gradient(180deg,#2a1800,#1a0e00)", border:"1px dashed #8b5e1a", borderRadius:5, color:"#7a5020", fontFamily:"'Cinzel',serif", fontSize:9, letterSpacing:2, cursor:"pointer" }}>+ ADICIONAR ITEM</button>
+
+              <button
+                onClick={addItem}
+                style={{
+                  marginTop: 6,
+                  width: "100%",
+                  padding: "7px 0",
+                  background: "linear-gradient(180deg,#2a1800,#1a0e00)",
+                  border: "1px dashed #8b5e1a",
+                  borderRadius: 5,
+                  color: "#7a5020",
+                  fontFamily: "'Cinzel',serif",
+                  fontSize: 9,
+                  letterSpacing: 2,
+                  cursor: "pointer",
+                }}
+              >
+                + ADICIONAR ITEM
+              </button>
             </Secao>
 
             <DiamondDivider />
