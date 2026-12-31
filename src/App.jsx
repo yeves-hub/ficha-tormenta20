@@ -2761,13 +2761,18 @@ function CartaoPerfil({ perfil, onEntrar, onDeletar }) {
   const pmAtual = fichaPerfil?.pm?.valor ?? 0;
   const pmMaximo = fichaPerfil?.pm?.max ?? 0;
 
+  const possuiClasse = Array.isArray(fichaPerfil?.classes)
+    ? fichaPerfil.classes.some(cl => cl?.nome)
+    : false;
+
   const possuiFicha = Boolean(
     fichaPerfil?.nome ||
     fichaPerfil?.raca ||
     fichaPerfil?.origem ||
     fichaPerfil?.classe ||
-    fichaPerfil?.classes?.some(cl => cl?.nome)
+    possuiClasse
   );
+
 
   return (
     <div
@@ -2984,6 +2989,12 @@ function AvatarFicha({ imagem, nome, onChange }) {
       const imagemOriginal = new Image();
 
       imagemOriginal.onload = () => {
+        const limitePixels = 25_000_000;
+        if (imagemOriginal.width * imagemOriginal.height > limitePixels) {
+          setErro("A imagem tem dimensões muito grandes. Escolha uma imagem menor.");
+          setProcessando(false);
+          return;
+        }
         const tamanhoMaximo = 256;
 
         const maiorDimensao = Math.max(
@@ -3198,7 +3209,13 @@ function TelaPerfil({ onEntrar }) {
 
     const novos = [...perfis, n];
 
-    localStorage.setItem("t20:perfis", JSON.stringify(novos));
+    try {
+      localStorage.setItem("t20:perfis", JSON.stringify(novos));
+    } catch {
+      setErro("Não foi possível salvar o perfil neste navegador.");
+      return;
+    }
+    
 
     setPerfis(novos);
     setNome("");
@@ -3213,13 +3230,20 @@ function TelaPerfil({ onEntrar }) {
 
     if (!confirm(`Apagar perfil "${p}"?`)) return;
 
-    localStorage.removeItem(`t20:ficha:${p}`);
-
     const novos = perfis.filter(x => x !== p);
 
-    localStorage.setItem("t20:perfis", JSON.stringify(novos));
+    try {
+      // Atualiza primeiro a lista. Se essa gravação falhar,
+      // a ficha original ainda não terá sido apagada.
+      localStorage.setItem("t20:perfis", JSON.stringify(novos));
+      localStorage.removeItem(`t20:ficha:${p}`);
+    } catch {
+      setMensagemBackup("Não foi possível apagar o perfil neste navegador.");
+      return;
+    }
 
     setPerfis(novos);
+
     setMensagemBackup("");
   }
 
@@ -3231,15 +3255,18 @@ function TelaPerfil({ onEntrar }) {
 
     const fichas = {};
 
+    const perfisIgnorados = [];
+
     perfis.forEach(perfil => {
       const raw = localStorage.getItem(`t20:ficha:${perfil}`);
-
+    
+      // Um perfil recém-criado pode ainda não ter ficha salva.
       if (!raw) return;
-
+    
       try {
         fichas[perfil] = JSON.parse(raw);
       } catch {
-        // Se uma ficha estiver corrompida, ela não será incluída no backup.
+        perfisIgnorados.push(perfil);
       }
     });
 
@@ -3269,7 +3296,9 @@ function TelaPerfil({ onEntrar }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     setMensagemBackup(
-      `Backup exportado com ${perfis.length} perfil${perfis.length === 1 ? "" : "is"}.`
+      perfisIgnorados.length > 0
+        ? `Backup exportado, mas ${perfisIgnorados.length} ficha(s) inválida(s) foram ignoradas: ${perfisIgnorados.join(", ")}.`
+        : `Backup exportado com ${perfis.length} perfil${perfis.length === 1 ? "" : "is"}.`
     );
   }
 
@@ -5248,12 +5277,58 @@ export default function App() {
     setResultadoIniciativa(null);
     setCarregando(true);
     setTimeout(() => {
+      let fichaCarregada;
+
       try {
         const raw = localStorage.getItem(`t20:ficha:${perfil}`);
-        setFicha(raw ? normalizarFicha(JSON.parse(raw)) : criarFichaInicial());
+
+        // Perfil novo: ainda não existe ficha salva.
+        if (raw === null) {
+          fichaCarregada = criarFichaInicial();
+        } else {
+          const dados = JSON.parse(raw);
+          const ehObjeto =
+            dados !== null &&
+            typeof dados === "object" &&
+            !Array.isArray(dados);
+
+          const camposDeFicha = [
+            "nome",
+            "raca",
+            "classe",
+            "classes",
+            "atributos",
+            "pv",
+            "pm",
+            "pericias",
+            "armas",
+            "itens",
+            "poderes",
+            "magias",
+          ];
+
+          const pareceFicha =
+            ehObjeto &&
+            camposDeFicha.some(campo =>
+              Object.prototype.hasOwnProperty.call(dados, campo)
+            );
+
+          if (!pareceFicha) {
+            throw new Error("Os dados salvos não parecem ser uma ficha.");
+          }
+
+          fichaCarregada = normalizarFicha(dados);
+        }
       } catch {
-        setFicha(criarFichaInicial());
+        setCarregando(false);
+        alert(
+          "Não foi possível carregar esta ficha. Os dados salvos foram mantidos. " +
+          "Não apague o perfil até verificar se é possível recuperar os dados."
+        );
+        return;
       }
+
+      setFicha(fichaCarregada);
       setUsuario(perfil);
       setSalvoRecente(true);
       setCarregando(false);
