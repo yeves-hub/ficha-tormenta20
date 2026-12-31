@@ -5088,7 +5088,7 @@ const normalizarId = (valor, gerarId, idsUsados) => {
   const itensNormalizados = lista(dados.itens)
   .filter(ehObjeto)
   .map(item => {
-    const base = itemVazia();
+    const base = itemVazio();
 
     const temEspacoPorUnidade =
       item.espacoPorUnidade !== "" &&
@@ -5129,7 +5129,7 @@ const normalizarId = (valor, gerarId, idsUsados) => {
     return {
       ...base,
       ...item,
-      id: normalizarId(item.id, () => itemVazia().id, idsItens),
+      id: normalizarId(item.id, () => itemVazio().id, idsItens),
       descricao: textoSeguro(item.descricao),
       qtd: quantidadeMigrada,
       espacoPorUnidade: numeroSeguro(
@@ -7728,7 +7728,7 @@ function renderizarAba(id) {
                     min="0"
                     step="0.1"
                     value={item.espacoPorUnidade ?? ""}
-                    placeholder="p/un"
+                    placeholder="1"
                     onChange={e =>
                       setItem(item.id, "espacoPorUnidade", e.target.value)
                     }
