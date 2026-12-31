@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════
-// PARTE 1/3 — Constantes, Estilos e Componentes Base
+// PARTE 1/3
 // ═══════════════════════════════════════════════════
 
 import { useState, useEffect, useRef } from "react";
@@ -2309,390 +2309,490 @@ function Barra({ label, icone, valor, max, gradA, gradB, onChange, allowNegative
 }
 
 function RoladorDados({ onClose }) {
-  const [quantidade, setQuantidade] = useState(1);
+  const [quantidade, setQuantidade] = useState(0);
   const [faces, setFaces] = useState(20);
   const [modificador, setModificador] = useState(0);
   const [resultado, setResultado] = useState(null);
   const [historico, setHistorico] = useState([]);
 
-  const tiposDeDado = [4, 6, 8, 10, 12, 20, 100];
+  const tiposDado = [4, 6, 8, 10, 12, 20, 100];
+  const valoresModificador = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
 
-  const textoModificador = valor => {
-    if (valor > 0) return `+ ${valor}`;
-    if (valor < 0) return `− ${Math.abs(valor)}`;
-    return "";
+  const botaoBase = {
+    border: "1px solid #8b5e1a88",
+    borderRadius: 6,
+    background: "linear-gradient(180deg,#2a1800,#1a0e00)",
+    color: "#c8922a",
+    fontFamily: "'Cinzel',serif",
+    cursor: "pointer",
   };
 
-  function rolarDados() {
-    const qtd = Math.min(
-      20,
-      Math.max(1, parseInt(quantidade, 10) || 1)
-    );
+  function adicionarDigito(digito) {
+    setQuantidade(atual => {
+      const textoAtual = atual === 0 ? "" : String(atual);
+      const novoValor = Number(`${textoAtual}${digito}`);
 
-    const lados = Math.max(
-      2,
-      parseInt(faces, 10) || 20
-    );
-
-    const mod = parseInt(modificador, 10) || 0;
-
-    const valores = Array.from(
-      { length: qtd },
-      () => Math.floor(Math.random() * lados) + 1
-    );
-
-    const somaDados = valores.reduce(
-      (soma, valor) => soma + valor,
-      0
-    );
-
-    const novoResultado = {
-      id: Date.now() + Math.random(),
-      quantidade: qtd,
-      lados,
-      modificador: mod,
-      valores,
-      soma: somaDados,
-      total: somaDados + mod,
-    };
-
-    setResultado(novoResultado);
-    setHistorico(lista => [
-      novoResultado,
-      ...lista,
-    ].slice(0, 8));
-
-    // Mantém os campos corrigidos após a rolagem.
-    setQuantidade(qtd);
-    setFaces(lados);
-    setModificador(mod);
+      // Limite para evitar rolagens grandes que possam deixar o app lento.
+      return Math.min(999, novoValor);
+    });
   }
 
-  const labelRolador = {
-    display: "block",
-    marginBottom: 4,
-    fontFamily: "'Cinzel',serif",
-    fontSize: 9,
-    letterSpacing: 2,
-    color: "#7a5020",
-    textTransform: "uppercase",
-  };
+  function rolarDados() {
+    if (quantidade < 1) return;
 
-  const inputRolador = {
-    background: "#0d070088",
-    border: "1px solid #8b5e1a55",
-    borderRadius: 5,
-    color: "#f0d8a0",
-    fontFamily: "'Cinzel',serif",
-    fontSize: 14,
-    padding: "7px 8px",
-    outline: "none",
-    width: "100%",
-    boxSizing: "border-box",
-    textAlign: "center",
-  };
+    const dados = Array.from(
+      { length: quantidade },
+      () => Math.floor(Math.random() * faces) + 1
+    );
 
-  const botaoDado = ativo => ({
-    flex: "1 1 20%",
-    minWidth: 48,
-    padding: "7px 4px",
-    borderRadius: 6,
-    border: `1px solid ${ativo ? "#c8922a" : "#3a2a10"}`,
-    background: ativo ? "#c8922a22" : "transparent",
-    color: ativo ? "#e8a020" : "#7a5020",
-    fontFamily: "'Cinzel',serif",
-    fontSize: 10,
-    fontWeight: ativo ? 700 : 400,
-    cursor: "pointer",
-  });
+    const somaDados = dados.reduce((total, valor) => total + valor, 0);
+    const total = somaDados + modificador;
 
-// ═══════════════════════════════════════════════════
-// PARTE 2/3 — Poderes, Condições, Magias
-// ═══════════════════════════════════════════════════
+    const novaRolagem = {
+      id: Date.now() + Math.random(),
+      quantidade,
+      faces,
+      dados,
+      somaDados,
+      modificador,
+      total,
+    };
+
+    setResultado(novaRolagem);
+    setHistorico(lista => [novaRolagem, ...lista].slice(0, 10));
+  }
+
+  function resetarRolador() {
+    setQuantidade(0);
+    setModificador(0);
+    setResultado(null);
+  }
+
+  function formatarModificador(valor) {
+    return valor > 0 ? `+${valor}` : String(valor);
+  }
 
   return (
-    <Modal
-      titulo="🎲 Rolador de Dados"
-      onClose={onClose}
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 10000,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 12,
+        background: "#000000bb",
+        boxSizing: "border-box",
+      }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Rolador de dados"
+        onClick={evento => evento.stopPropagation()}
         style={{
-          fontFamily: "'Cinzel',serif",
-          fontSize: 9,
-          lineHeight: 1.6,
-          color: "#7a5020",
-          textAlign: "center",
-          marginBottom: 14,
+          width: "100%",
+          maxWidth: 440,
+          maxHeight: "90vh",
+          overflowY: "auto",
+          padding: 16,
+          border: "1px solid #c8922a",
+          borderRadius: 10,
+          background: "linear-gradient(160deg,#221200,#100800)",
+          color: "#f0d8a0",
+          boxShadow: "0 8px 35px #000000aa",
+          boxSizing: "border-box",
         }}
       >
-        Escolha os dados, adicione um modificador e role.
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: 10,
-          marginBottom: 14,
-        }}
-      >
-        <div>
-          <label style={labelRolador}>
-            Quantidade
-          </label>
-
-          <input
-            type="number"
-            min="1"
-            max="20"
-            value={quantidade}
-            onChange={e =>
-              setQuantidade(
-                e.target.value === ""
-                  ? ""
-                  : e.target.value
-              )
-            }
-            style={inputRolador}
-            onFocus={e =>
-              e.target.style.borderColor = "#e8a020"
-            }
-            onBlur={e =>
-              e.target.style.borderColor = "#8b5e1a55"
-            }
-          />
-        </div>
-
-        <div>
-          <label style={labelRolador}>
-            Modificador
-          </label>
-
-          <input
-            type="number"
-            value={modificador}
-            onChange={e =>
-              setModificador(
-                e.target.value === ""
-                  ? ""
-                  : e.target.value
-              )
-            }
-            placeholder="0"
-            style={inputRolador}
-            onFocus={e =>
-              e.target.style.borderColor = "#e8a020"
-            }
-            onBlur={e =>
-              e.target.style.borderColor = "#8b5e1a55"
-            }
-          />
-        </div>
-      </div>
-
-      <div style={{ marginBottom: 14 }}>
-        <label style={labelRolador}>
-          Tipo de dado
-        </label>
-
         <div
           style={{
             display: "flex",
-            flexWrap: "wrap",
-            gap: 5,
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            marginBottom: 14,
           }}
         >
-          {tiposDeDado.map(tipo => (
-            <button
-              key={tipo}
-              onClick={() => setFaces(tipo)}
-              style={botaoDado(faces === tipo)}
-            >
-              d{tipo}
-            </button>
-          ))}
+          <div
+            style={{
+              color: "#e8a020",
+              fontFamily: "'Cinzel',serif",
+              fontSize: 16,
+              letterSpacing: 2,
+            }}
+          >
+            🎲 ROLADOR DE DADOS
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar rolador"
+            style={{
+              ...botaoBase,
+              width: 32,
+              height: 32,
+              color: "#e06060",
+              fontSize: 16,
+            }}
+          >
+            ✕
+          </button>
         </div>
-      </div>
 
-      <button
-        onClick={rolarDados}
-        style={{
-          width: "100%",
-          padding: "11px 0",
-          borderRadius: 6,
-          border: "1px solid #c8922a",
-          background:
-            "linear-gradient(180deg,#5a3200,#3a1e00)",
-          color: "#e8a020",
-          fontFamily: "'Cinzel',serif",
-          fontSize: 12,
-          fontWeight: 700,
-          letterSpacing: 3,
-          cursor: "pointer",
-        }}
-      >
-        🎲 ROLAR DADOS
-      </button>
-
-      {resultado && (
         <div
           style={{
-            marginTop: 16,
-            padding: "14px 12px",
-            borderRadius: 8,
-            border: "1px solid #c8922a",
-            background:
-              "linear-gradient(135deg,#2a180088,#180d0088)",
-            textAlign: "center",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 10,
+            marginBottom: 14,
           }}
         >
           <div
             style={{
-              fontFamily: "'Cinzel',serif",
-              fontSize: 9,
-              letterSpacing: 2,
+              padding: 10,
+              border: "1px solid #8b5e1a55",
+              borderRadius: 7,
+              background: "#0d070088",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                marginBottom: 4,
+                color: "#7a5020",
+                fontFamily: "'Cinzel',serif",
+                fontSize: 9,
+                letterSpacing: 1,
+              }}
+            >
+              QUANTIDADE
+            </div>
+            <div
+              aria-live="polite"
+              style={{
+                color: "#e8a020",
+                fontFamily: "'Cinzel Decorative','Cinzel',serif",
+                fontSize: 28,
+                fontWeight: 900,
+              }}
+            >
+              {quantidade}
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: 10,
+              border: "1px solid #8b5e1a55",
+              borderRadius: 7,
+              background: "#0d070088",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                marginBottom: 4,
+                color: "#7a5020",
+                fontFamily: "'Cinzel',serif",
+                fontSize: 9,
+                letterSpacing: 1,
+              }}
+            >
+              MODIFICADOR
+            </div>
+            <div
+              aria-live="polite"
+              style={{
+                color: modificador < 0 ? "#e06060" : "#7ec87e",
+                fontFamily: "'Cinzel Decorative','Cinzel',serif",
+                fontSize: 28,
+                fontWeight: 900,
+              }}
+            >
+              {formatarModificador(modificador)}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <div
+            style={{
+              marginBottom: 7,
               color: "#c8922a",
-              marginBottom: 5,
-            }}
-          >
-            RESULTADO
-          </div>
-
-          <div
-            style={{
-              fontFamily:
-                "'Cinzel Decorative','Cinzel',serif",
-              fontSize: 38,
-              fontWeight: 900,
-              color: "#e8a020",
-              lineHeight: 1.1,
-              textShadow: "0 0 12px #e8a02066",
-            }}
-          >
-            {resultado.total}
-          </div>
-
-          <div
-            style={{
-              marginTop: 8,
               fontFamily: "'Cinzel',serif",
               fontSize: 10,
-              color: "#c8a060",
-              lineHeight: 1.6,
+              letterSpacing: 1,
             }}
           >
-            {resultado.quantidade}d{resultado.lados}
-            {resultado.modificador !== 0 &&
-              ` ${textoModificador(resultado.modificador)}`}
-            {" = "}
-            {resultado.valores.join(" + ")}
-            {resultado.modificador !== 0 &&
-              ` ${textoModificador(resultado.modificador)}`}
+            TIPO DE DADO
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(4, 1fr)",
+              gap: 6,
+            }}
+          >
+            {tiposDado.map(tipo => (
+              <button
+                key={tipo}
+                type="button"
+                onClick={() => setFaces(tipo)}
+                aria-pressed={faces === tipo}
+                style={{
+                  ...botaoBase,
+                  minHeight: 36,
+                  borderColor: faces === tipo ? "#e8a020" : "#8b5e1a88",
+                  background:
+                    faces === tipo
+                      ? "linear-gradient(180deg,#6a3b00,#3a1e00)"
+                      : "linear-gradient(180deg,#2a1800,#1a0e00)",
+                  color: faces === tipo ? "#ffe0a0" : "#c8922a",
+                  fontSize: 12,
+                  fontWeight: faces === tipo ? 700 : 400,
+                }}
+              >
+                d{tipo}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <div
+            style={{
+              marginBottom: 7,
+              color: "#c8922a",
+              fontFamily: "'Cinzel',serif",
+              fontSize: 10,
+              letterSpacing: 1,
+            }}
+          >
+            QUANTIDADE — TOQUE NOS DÍGITOS
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(5, 1fr)",
+              gap: 6,
+            }}
+          >
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(digito => (
+              <button
+                key={digito}
+                type="button"
+                onClick={() => adicionarDigito(digito)}
+                style={{
+                  ...botaoBase,
+                  minHeight: 40,
+                  fontSize: 16,
+                }}
+              >
+                {digito}
+              </button>
+            ))}
           </div>
 
           <div
             style={{
               marginTop: 5,
-              fontFamily: "'Cinzel',serif",
-              fontSize: 9,
               color: "#7a5020",
+              fontFamily: "'Cinzel',serif",
+              fontSize: 8,
+              textAlign: "center",
             }}
           >
-            Soma dos dados: {resultado.soma}
+            Os dígitos se acumulam como em um teclado numérico. Máximo: 999 dados.
           </div>
         </div>
-      )}
 
-      {historico.length > 0 && (
-        <div style={{ marginTop: 16 }}>
+        <div style={{ marginBottom: 14 }}>
           <div
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
               marginBottom: 7,
+              color: "#c8922a",
+              fontFamily: "'Cinzel',serif",
+              fontSize: 10,
+              letterSpacing: 1,
             }}
           >
-            <span
-              style={{
-                fontFamily: "'Cinzel',serif",
-                fontSize: 9,
-                letterSpacing: 2,
-                color: "#7a5020",
-              }}
-            >
-              ÚLTIMAS ROLAGENS
-            </span>
-
-            <button
-              onClick={() => {
-                setHistorico([]);
-                setResultado(null);
-              }}
-              style={{
-                padding: "3px 7px",
-                borderRadius: 4,
-                border: "1px solid #3a2a10",
-                background: "transparent",
-                color: "#7a5020",
-                fontFamily: "'Cinzel',serif",
-                fontSize: 8,
-                letterSpacing: 1,
-                cursor: "pointer",
-              }}
-            >
-              LIMPAR
-            </button>
+            MODIFICADOR — CADA TOQUE É SOMADO
           </div>
 
           <div
             style={{
-              display: "flex",
-              flexDirection: "column",
+              display: "grid",
+              gridTemplateColumns: "repeat(6, 1fr)",
               gap: 5,
             }}
           >
-            {historico.map(rolagem => (
-              <div
-                key={rolagem.id}
+            {valoresModificador.map(valor => (
+              <button
+                key={valor}
+                type="button"
+                onClick={() =>
+                  setModificador(atual => atual + valor)
+                }
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "6px 9px",
-                  borderRadius: 5,
-                  background: "#0d070088",
-                  border: "1px solid #3a2a10",
+                  ...botaoBase,
+                  minHeight: 34,
+                  color: valor < 0 ? "#e06060" : valor > 0 ? "#7ec87e" : "#c8922a",
+                  fontSize: 11,
                 }}
               >
-                <span
-                  style={{
-                    fontFamily: "'Cinzel',serif",
-                    fontSize: 10,
-                    color: "#c8a060",
-                  }}
-                >
-                  {rolagem.quantidade}d{rolagem.lados}
-                  {rolagem.modificador !== 0 &&
-                    ` ${rolagem.modificador > 0 ? "+" : ""}${rolagem.modificador}`}
-                </span>
-
-                <strong
-                  style={{
-                    fontFamily:
-                      "'Cinzel Decorative','Cinzel',serif",
-                    fontSize: 16,
-                    color: "#e8a020",
-                  }}
-                >
-                  {rolagem.total}
-                </strong>
-              </div>
+                {formatarModificador(valor)}
+              </button>
             ))}
           </div>
         </div>
-      )}
-    </Modal>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 8,
+            marginBottom: 14,
+          }}
+        >
+          <button
+            type="button"
+            onClick={rolarDados}
+            disabled={quantidade < 1}
+            style={{
+              ...botaoBase,
+              minHeight: 42,
+              borderColor: quantidade > 0 ? "#c8922a" : "#3a2a10",
+              background:
+                quantidade > 0
+                  ? "linear-gradient(180deg,#6a3b00,#3a1e00)"
+                  : "#1a0e00",
+              color: quantidade > 0 ? "#ffe0a0" : "#6a5020",
+              fontSize: 11,
+              letterSpacing: 1,
+              cursor: quantidade > 0 ? "pointer" : "not-allowed",
+            }}
+          >
+            ROLAR {quantidade > 0 ? `${quantidade}d${faces}` : "DADOS"}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetarRolador}
+            style={{
+              ...botaoBase,
+              minHeight: 42,
+              borderColor: "#5a1a1a",
+              background: "linear-gradient(180deg,#2a0d0d,#1a0808)",
+              color: "#e06060",
+              fontSize: 10,
+              letterSpacing: 1,
+            }}
+          >
+            ↺ RESETAR
+          </button>
+        </div>
+
+        {resultado && (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: 12,
+              border: "1px solid #c8922a88",
+              borderRadius: 7,
+              background: "#e8a02011",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                marginBottom: 4,
+                color: "#7a5020",
+                fontFamily: "'Cinzel',serif",
+                fontSize: 9,
+                letterSpacing: 1,
+              }}
+            >
+              RESULTADO
+            </div>
+
+            <div
+              style={{
+                color: "#e8a020",
+                fontFamily: "'Cinzel Decorative','Cinzel',serif",
+                fontSize: 34,
+                fontWeight: 900,
+              }}
+            >
+              {resultado.total}
+            </div>
+
+            <div
+              style={{
+                marginTop: 4,
+                color: "#c8a060",
+                fontFamily: "'Cinzel',serif",
+                fontSize: 9,
+                lineHeight: 1.6,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {resultado.quantidade}d{resultado.faces}:{" "}
+              {resultado.dados.join(", ")}
+              <br />
+              Soma dos dados: {resultado.somaDados}
+              {" · "}
+              Modificador: {formatarModificador(resultado.modificador)}
+            </div>
+          </div>
+        )}
+
+        {historico.length > 0 && (
+          <div>
+            <div
+              style={{
+                marginBottom: 6,
+                color: "#c8922a",
+                fontFamily: "'Cinzel',serif",
+                fontSize: 10,
+                letterSpacing: 1,
+              }}
+            >
+              ROLAGENS RECENTES
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {historico.map(rolagem => (
+                <div
+                  key={rolagem.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "7px 9px",
+                    border: "1px solid #8b5e1a44",
+                    borderRadius: 5,
+                    background: "#0d070066",
+                    fontFamily: "'Cinzel',serif",
+                    fontSize: 9,
+                  }}
+                >
+                  <span style={{ color: "#c8a060" }}>
+                    {rolagem.quantidade}d{rolagem.faces}{" "}
+                    {formatarModificador(rolagem.modificador)}
+                  </span>
+                  <b style={{ color: "#e8a020" }}>{rolagem.total}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -2705,6 +2805,10 @@ function TelaCarregando() {
     </div>
   );
 }
+
+// ═══════════════════════════════════════════════════
+// PARTE 2/3
+// ═══════════════════════════════════════════════════
 
 function CartaoPerfil({ perfil, onEntrar, onDeletar }) {
   const [fichaPerfil, setFichaPerfil] = useState(null);
@@ -4892,10 +4996,6 @@ function ModalCena({ cena, onUpdateCena, onClose, initialCena }) { // NOVA PROP
   );
 }
 
-// ═══════════════════════════════════════════════════
-// PARTE 3/3 — App Principal e Abas
-// ═══════════════════════════════════════════════════
-
 function ControleRodada({ cena, onUpdateCena }) {
   const ativa = cena?.ativa === true;
   const rodada = Math.max(1, parseInt(cena?.rodada) || 1);
@@ -5545,6 +5645,10 @@ export default function App() {
       setTimeout(() => setMsgSalvo(""), 2000);
     }
   }
+
+// ═══════════════════════════════════════════════════
+// PARTE 3/3
+// ═══════════════════════════════════════════════════
 
   function sairConta() {
     if (!salvoRecente && !confirm("Sair? Alterações não salvas podem ser perdidas.")) return;
