@@ -3,8 +3,6 @@
 // ═══════════════════════════════════════════════════
 
 import { useState, useEffect, useRef } from "react";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
 
 const VERSAO_DADOS_FICHA = 2;
 
@@ -5652,241 +5650,106 @@ export default function App() {
 // PARTE 3/3
 // ═══════════════════════════════════════════════════
 function exportarFichaPDF() {
+  let janelaImpressao;
+
   try {
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-    });
+    janelaImpressao = window.open("", "_blank");
 
-    const largura = doc.internal.pageSize.getWidth();
-    const margem = 10;
-    const larguraConteudo = largura - margem * 2;
+    if (!janelaImpressao) {
+      throw new Error("A janela de impressão foi bloqueada pelo navegador.");
+    }
+    janelaImpressao.document.open();
+    janelaImpressao.document.write(`
+      <!doctype html>
+      <html lang="pt-BR">
+        <head><meta charset="UTF-8"><title>Teste da ficha</title></head>
+        <body style="font:16px Arial;padding:24px">
+          <h1>Preparando a ficha…</h1>
+          <p>Se aparecer um erro, ele será mostrado aqui.</p>
+        </body>
+      </html>
+    `);
+    janelaImpressao.document.close();
+    
+    const escapar = valor =>
+      String(valor ?? "").replace(/[&<>"']/g, caractere => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[caractere]);
 
-    let y = 10;
+    const texto = valor =>
+      valor === null || valor === undefined ? "" : String(valor);
 
-    const texto = valor => {
-      if (valor === null || valor === undefined || valor === "") {
-        return "—";
-      }
-      return String(valor);
-    };
+    const classeExibida = (ficha.classes || [])
+      .filter(classe => classe?.nome)
+      .map(classe => `${classe.nome} ${classe.nivel || 1}`)
+      .join(" / ") ||
+      (ficha.classe ? `${ficha.classe} ${ficha.nivel || 1}` : "");
 
-    const formatarModificador = valor => {
-      const numero = Number(valor) || 0;
-      return numero >= 0 ? `+${numero}` : String(numero);
-    };
-
-    function adicionarTitulo(titulo) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
-      doc.setTextColor(70, 45, 15);
-      doc.setFillColor(232, 160, 32);
-      doc.rect(margem, y, larguraConteudo, 6, "F");
-      doc.text(titulo.toUpperCase(), margem + 2, y + 4.2);
-      y += 8;
+    function campo(rotulo, valor = "") {
+      return `
+        <div class="campo">
+          <span class="rotulo">${escapar(rotulo)}</span>
+          <span class="valor">${escapar(texto(valor))}</span>
+        </div>
+      `;
     }
 
-    function adicionarTabela(cabecalhos, linhas, opcoes = {}) {
-      const linhasTabela = linhas.length
+    function secao(titulo, conteudo) {
+      return `
+        <section class="secao">
+          <h2>${escapar(titulo)}</h2>
+          ${conteudo}
+        </section>
+      `;
+    }
+
+    function tabela(cabecalhos, linhas, mensagemVazia = "") {
+      const linhasExibidas = linhas.length
         ? linhas
-        : [
-            cabecalhos.map((_, indice) =>
-              indice === 0 ? (opcoes.mensagemVazia || "Não informado") : ""
-            ),
-          ];
+        : [[mensagemVazia || ""]];
 
-      autoTable(doc, {
-        startY: y,
-        head: [cabecalhos],
-        body: linhasTabela,
-        margin: {
-          left: margem,
-          right: margem,
-        },
-        theme: "grid",
-        styles: {
-          font: "helvetica",
-          fontSize: 7,
-          cellPadding: 1.4,
-          textColor: [40, 35, 28],
-          lineColor: [180, 160, 125],
-          lineWidth: 0.15,
-          overflow: "linebreak",
-        },
-        headStyles: {
-          fillColor: [58, 38, 12],
-          textColor: [255, 235, 190],
-          fontStyle: "bold",
-        },
-        ...opcoes,
-      });
-
-      y = doc.lastAutoTable.finalY + 3;
+      return `
+        <table>
+          <thead>
+            <tr>
+              ${cabecalhos.map(cabecalho =>
+                `<th>${escapar(cabecalho)}</th>`
+              ).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${linhasExibidas.map(linha => `
+              <tr>
+                ${linha.map(valor => `
+                  <td>${escapar(texto(valor)).replace(/\n/g, "<br>")}</td>
+                `).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
     }
 
-    function garantirEspaco(altura = 10) {
-      if (y + altura > 197) {
-        doc.addPage("a4", "landscape");
-        y = 10;
-      }
-    }
+    const atributos = ["FOR", "DES", "CON", "INT", "SAB", "CAR"];
 
-    function adicionarObservacao(titulo, conteudo) {
-      if (!conteudo || !String(conteudo).trim()) return;
-
-      garantirEspaco(16);
-      adicionarTitulo(titulo);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(40, 35, 28);
-
-      const linhas = doc.splitTextToSize(
-        String(conteudo),
-        larguraConteudo
-      );
-
-      linhas.forEach(linha => {
-        garantirEspaco(5);
-        doc.text(linha, margem, y);
-        y += 4;
-      });
-
-      y += 2;
-    }
-
-    const nomePersonagem =
-      ficha.nome?.trim() || usuario || "Personagem sem nome";
-
-    const classesPDF = (ficha.classes || [])
-      .filter(cl => cl?.nome)
-      .map(cl => `${cl.nome} ${cl.nivel || 1}`)
-      .join(" / ");
-
-    const classeExibida =
-      classesPDF ||
-      (ficha.classe
-        ? `${ficha.classe} ${ficha.nivel || 1}`
-        : "Não definida");
-
-    // ── PÁGINA 1: IDENTIFICAÇÃO, ATRIBUTOS E PERÍCIAS ──
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(17);
-    doc.setTextColor(75, 45, 10);
-    doc.text("TORMENTA 20 — FICHA DE PERSONAGEM", margem, y + 5);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(90, 75, 55);
-    doc.text(`Personagem: ${nomePersonagem}`, largura - margem, y + 5, {
-      align: "right",
-    });
-
-    y += 10;
-
-    adicionarTabela(
-      ["Personagem", "Jogador", "Raça", "Origem", "Classe(s)", "Divindade"],
-      [[
-        nomePersonagem,
-        texto(ficha.jogador),
-        texto(ficha.raca),
-        texto(ficha.origem),
-        classeExibida,
-        texto(ficha.divindade),
-      ]],
-      {
-        columnStyles: {
-          0: { cellWidth: 60 },
-          1: { cellWidth: 35 },
-          2: { cellWidth: 38 },
-          3: { cellWidth: 38 },
-          4: { cellWidth: 62 },
-          5: { cellWidth: 44 },
-        },
-      }
-    );
-
-    adicionarTitulo("Atributos");
-
-    const atributos = ["FOR", "DES", "SAB", "INT", "CAR", "CON"];
-
-    adicionarTabela(
-      atributos,
-      [
-        atributos.map(a => texto(ficha.atributos?.[a])),
-        atributos.map(a =>
-          formatarModificador(calcMod(ficha.atributos?.[a] ?? 10))
-        ),
-      ],
-      {
-        headStyles: {
-          fillColor: [58, 38, 12],
-          textColor: [255, 235, 190],
-          halign: "center",
-        },
-        bodyStyles: {
-          halign: "center",
-        },
-        columnStyles: {
-          0: { cellWidth: larguraConteudo / 6 },
-          1: { cellWidth: larguraConteudo / 6 },
-          2: { cellWidth: larguraConteudo / 6 },
-          3: { cellWidth: larguraConteudo / 6 },
-          4: { cellWidth: larguraConteudo / 6 },
-          5: { cellWidth: larguraConteudo / 6 },
-        },
-      }
-    );
-
-    adicionarTitulo("Valores principais");
-
-    adicionarTabela(
-      ["Nível", "PV", "PV Temp.", "PM", "PM Temp.", "Defesa", "RD", "Deslocamento", "Carga"],
-      [[
-        nivelTotal,
-        `${texto(pvView.valor)}/${der.pvMax}`,
-        `${texto(ficha.pvt?.valor)}/${texto(ficha.pvt?.max)}`,
-        `${texto(pmView.valor)}/${der.pmMax}`,
-        `${texto(ficha.pmt?.valor)}/${texto(ficha.pmt?.max)}`,
-        defTotal,
-        texto(ficha.rd),
-        `${texto(deslocamentoFinal.valor)} m`,
-        `${Number(totalEspaco || 0).toFixed(1)} / ${cargaMax}`,
-      ]],
-      {
-        styles: {
-          fontSize: 6.5,
-          cellPadding: 1.2,
-        },
-      }
-    );
-
-    adicionarTitulo("Perícias");
-
-    const periciasLista = Array.isArray(PERICIAS) ? PERICIAS : [];
-    const metadePericias = Math.ceil(periciasLista.length / 2);
-    const colunasPericias = [
-      periciasLista.slice(0, metadePericias),
-      periciasLista.slice(metadePericias),
+    const linhasAtributos = [
+      atributos.map(atributo => atributo),
+      atributos.map(atributo => ficha.atributos?.[atributo] ?? ""),
+      atributos.map(atributo =>
+        fmtMod(calcMod(ficha.atributos?.[atributo] ?? 10))
+      ),
     ];
 
-    const gerarLinhasPericias = lista => lista.map(nome => {
+    const linhasPericias = PERICIAS.map(nome => {
       const dados = ficha.pericias?.[nome] || {};
-      const atributo =
-        dados.atrib ||
-        PERICIAS_ATRIB_PADRAO[nome] ||
-        "DES";
-
-      const modAtributo = calcMod(
-        ficha.atributos?.[atributo] ?? 10
-      );
-
+      const atributo = dados.atrib || PERICIAS_ATRIB_PADRAO[nome] || "DES";
+      const modAtributo = calcMod(ficha.atributos?.[atributo] ?? 10);
       const treinado = Boolean(dados.treinado);
-      const bonusTreino = treinado
-        ? bonusTreinamento(nivelTotal)
-        : 0;
+      const bonusTreino = treinado ? bonusTreinamento(nivelTotal) : 0;
 
       const efeitos = calcularEfeitosPericiaCondicoes(
         condicoesEfetivas,
@@ -5909,13 +5772,11 @@ function exportarFichaPDF() {
 
       const bloqueada = somenteTreinado && !treinado;
 
-      const total = bloqueada
+      const total = bloqueada || efeitos.indisponivel
         ? "—"
-        : efeitos.indisponivel
-          ? "—"
-          : efeitos.falhaAutomatica
-            ? "Falha"
-            : calcPericia(nome) + efeitos.modificador;
+        : efeitos.falhaAutomatica
+          ? "Falha"
+          : calcPericia(nome) + efeitos.modificador;
 
       const nomeExibido =
         nome === "Ofício" && dados.oficio
@@ -5926,260 +5787,415 @@ function exportarFichaPDF() {
         nomeExibido,
         atributo,
         Math.floor(nivelTotal / 2),
-        formatarModificador(modAtributo),
-        treinado ? formatarModificador(bonusTreino) : "—",
-        formatarModificador(parseInt(dados.outros) || 0),
+        fmtMod(modAtributo),
+        treinado ? fmtMod(bonusTreino) : "",
+        fmtMod(parseInt(dados.outros) || 0),
         total,
       ];
     });
 
-    const larguraTabelaPericia = (larguraConteudo - 5) / 2;
-    const inicioPericias = y;
+    const metadePericias = Math.ceil(linhasPericias.length / 2);
 
-    colunasPericias.forEach((lista, indice) => {
-      const x = indice === 0 ? margem : margem + larguraTabelaPericia + 5;
+    const tabelaPericiasEsquerda = tabela(
+      ["Perícia", "Atr.", "½ Nv.", "Mod.", "Treino", "Outros", "Total"],
+      linhasPericias.slice(0, metadePericias)
+    );
 
-      autoTable(doc, {
-        startY: inicioPericias,
-        head: [["Perícia", "Atr.", "½ Nv.", "Mod.", "Treino", "Outros", "Total"]],
-        body: gerarLinhasPericias(lista),
-        margin: {
-          left: x,
-          right: largura - x - larguraTabelaPericia,
-        },
-        tableWidth: larguraTabelaPericia,
-        theme: "grid",
-        styles: {
-          font: "helvetica",
-          fontSize: 6.2,
-          cellPadding: 1.1,
-          textColor: [40, 35, 28],
-          lineColor: [180, 160, 125],
-          lineWidth: 0.15,
-          overflow: "linebreak",
-        },
-        headStyles: {
-          fillColor: [58, 38, 12],
-          textColor: [255, 235, 190],
-          fontStyle: "bold",
-        },
-        columnStyles: {
-          0: { cellWidth: 39 },
-          1: { cellWidth: 13 },
-          2: { cellWidth: 15 },
-          3: { cellWidth: 15 },
-          4: { cellWidth: 18 },
-          5: { cellWidth: 18 },
-          6: { cellWidth: 18 },
-        },
-      });
+    const tabelaPericiasDireita = tabela(
+      ["Perícia", "Atr.", "½ Nv.", "Mod.", "Treino", "Outros", "Total"],
+      linhasPericias.slice(metadePericias)
+    );
+
+    const linhasAtaques = (ficha.armas || []).map(arma => [
+      arma.nome,
+      arma.teste,
+      arma.dano,
+      arma.critico,
+      arma.tipo,
+      arma.alcance,
+    ]);
+
+    const linhasDefesas = (ficha.armaduras || []).map(armadura => [
+      armadura.nome,
+      armadura.tipo === "escudo" ? "Escudo" : "Armadura",
+      armadura.defesa,
+      armadura.penalidade,
+    ]);
+
+    const linhasItens = (ficha.itens || []).map(item => {
+      const quantidade = parseFloat(item.qtd) || 0;
+      const espaco = parseFloat(item.espacoPorUnidade) || 0;
+
+      return [
+        item.descricao,
+        item.qtd,
+        espaco.toFixed(1),
+        (quantidade * espaco).toFixed(1),
+      ];
     });
 
-    y = Math.max(
-      doc.lastAutoTable.finalY,
-      inicioPericias + 5
-    ) + 3;
-
-    // ── PÁGINA 2: COMBATE, EQUIPAMENTO, PODERES E MAGIAS ──
-
-    doc.addPage("a4", "landscape");
-    y = 10;
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(15);
-    doc.setTextColor(75, 45, 10);
-    doc.text(`DETALHES DA FICHA — ${nomePersonagem}`, margem, y + 5);
-    y += 10;
-
-    adicionarTitulo("Ataques");
-
-    adicionarTabela(
-      ["Arma", "Teste", "Dano", "Crítico", "Tipo", "Alcance"],
-      (ficha.armas || []).map(arma => [
-        texto(arma.nome),
-        texto(arma.teste),
-        texto(arma.dano),
-        texto(arma.critico),
-        texto(arma.tipo),
-        texto(arma.alcance),
-      ]),
-      {
-        mensagemVazia: "Nenhuma arma cadastrada",
-      }
-    );
-
-    adicionarTitulo("Armaduras e escudos");
-
-    adicionarTabela(
-      ["Equipamento", "Tipo", "Defesa", "Penalidade"],
-      (ficha.armaduras || []).map(armadura => [
-        texto(armadura.nome),
-        armadura.tipo === "escudo" ? "Escudo" : "Armadura",
-        texto(armadura.defesa),
-        texto(armadura.penalidade),
-      ]),
-      {
-        mensagemVazia: "Nenhuma armadura ou escudo cadastrado",
-      }
-    );
-
-    adicionarTitulo("Itens e equipamentos");
-
-    adicionarTabela(
-      ["Item / descrição", "Quantidade", "Espaço por unidade", "Espaço total"],
-      (ficha.itens || []).map(item => {
-        const quantidade = parseFloat(item.qtd) || 0;
-        const espacoPorUnidade =
-          parseFloat(item.espacoPorUnidade) || 0;
-
-        return [
-          texto(item.descricao),
-          texto(item.qtd),
-          espacoPorUnidade.toFixed(1),
-          (quantidade * espacoPorUnidade).toFixed(1),
-        ];
-      }),
-      {
-        mensagemVazia: "Nenhum item cadastrado",
-      }
-    );
-
-    adicionarObservacao(
-      "Proficiências, tamanho e experiência",
-      [
-        ficha.proficiencias
-          ? `Proficiências: ${ficha.proficiencias}`
-          : "",
-        ficha.tamanho ? `Tamanho: ${ficha.tamanho}` : "",
-        ficha.experiencia !== undefined && ficha.experiencia !== ""
-          ? `Experiência: ${ficha.experiencia}`
-          : "",
-        `Levantar: até ${10 * (Number(ficha.atributos?.FOR) || 10)} kg`,
-        `Limite de carga: ${limCarga}; carga máxima: ${cargaMax}`,
-      ]
-        .filter(Boolean)
-        .join(" | ")
-    );
-
-    adicionarTitulo("Poderes e habilidades");
-
-    const poderesPDF = (ficha.poderes || [])
+    const linhasPoderes = (ficha.poderes || [])
       .filter(poder => poder?.nome || poder?.descricao)
       .map(poder => [
-        texto(poder.nome),
-        texto(
-          CATEGORIAS_PODER.find(categoria =>
-            categoria.id === poder.categoria
-          )?.label || poder.categoria
-        ),
-        texto(poder.descricao),
+        poder.nome,
+        CATEGORIAS_PODER.find(categoria =>
+          categoria.id === poder.categoria
+        )?.label || poder.categoria,
+        poder.descricao,
       ]);
 
-    adicionarTabela(
-      ["Poder / habilidade", "Categoria", "Descrição / efeito"],
-      poderesPDF,
-      {
-        mensagemVazia: "Nenhum poder ou habilidade cadastrado",
-        styles: {
-          fontSize: 6.5,
-          cellPadding: 1.2,
-        },
-        columnStyles: {
-          0: { cellWidth: 55 },
-          1: { cellWidth: 35 },
-          2: { cellWidth: larguraConteudo - 90 },
-        },
-      }
-    );
+    const linhasMagias = (ficha.magias || []).map(magia => {
+      const detalhes = [
+        magia.execucao && `Execução: ${magia.execucao}`,
+        magia.alcance && `Alcance: ${magia.alcance}`,
+        magia.alvo && `Alvo/área: ${magia.alvo}`,
+        magia.duracao && `Duração: ${magia.duracao}`,
+        magia.resistencia && `Resistência: ${magia.resistencia}`,
+        magia.custoPM && `Custo: ${magia.custoPM} PM`,
+        magia.descricao,
+      ].filter(Boolean).join("\n");
 
-    if (ficha.usaMagia) {
-      adicionarTitulo(`Magias — CD de resistência ${cdMagia}`);
+      return [
+        magia.nome,
+        magia.circulo ? `${magia.circulo}º` : "",
+        magia.escola,
+        magia.tipo,
+        detalhes,
+      ];
+    });
 
-      const magiasPDF = (ficha.magias || []).map(magia => {
-        const detalhes = [
-          magia.execucao ? `Execução: ${magia.execucao}` : "",
-          magia.alcance ? `Alcance: ${magia.alcance}` : "",
-          magia.alvo ? `Alvo/área: ${magia.alvo}` : "",
-          magia.duracao ? `Duração: ${magia.duracao}` : "",
-          magia.resistencia ? `Resistência: ${magia.resistencia}` : "",
-          magia.custoPM ? `Custo: ${magia.custoPM} PM` : "",
-          magia.descricao || "",
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        return [
-          texto(magia.nome),
-          `${texto(magia.circulo)}º`,
-          texto(magia.escola),
-          texto(magia.tipo),
-          detalhes || "—",
-        ];
-      });
-
-      adicionarTabela(
-        ["Magia", "Círculo", "Escola", "Tipo", "Execução, alcance e efeito"],
-        magiasPDF,
-        {
-          mensagemVazia: "Nenhuma magia cadastrada",
-          styles: {
-            fontSize: 6.5,
-            cellPadding: 1.2,
-          },
-          columnStyles: {
-            0: { cellWidth: 42 },
-            1: { cellWidth: 18 },
-            2: { cellWidth: 35 },
-            3: { cellWidth: 25 },
-            4: { cellWidth: larguraConteudo - 120 },
-          },
-        }
-      );
-    }
-
-    adicionarObservacao(
-      "Anotações",
-      ficha.anotacoes
-    );
-
-    adicionarObservacao(
-      "Observações sobre evolução de PV e PM",
-      ficha.evolucao?.observacoes
-    );
-
-    // Rodapé e número de página em todas as páginas criadas.
-    const totalPaginas = doc.getNumberOfPages();
-
-    for (let pagina = 1; pagina <= totalPaginas; pagina++) {
-      doc.setPage(pagina);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7);
-      doc.setTextColor(100, 90, 75);
-
-      doc.text(
-        `${nomePersonagem} — Página ${pagina} de ${totalPaginas}`,
-        largura - margem,
-        205,
-        { align: "right" }
-      );
-    }
-
-    const nomeArquivo = nomePersonagem
+    const nomePersonagem = ficha.nome?.trim() || usuario || "";
+    const nomeArquivo = (nomePersonagem || "personagem")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/gi, "-")
       .replace(/^-|-$/g, "")
       .toLowerCase();
 
-    doc.save(`ficha-${nomeArquivo || "personagem"}.pdf`);
+    const html = `
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="UTF-8">
+        <title>ficha-${escapar(nomeArquivo)}</title>
+        <style>
+          @page {
+            size: A4 portrait;
+            margin: 9mm;
+          }
 
-    setMsgSalvo("✦ PDF exportado");
-    setTimeout(() => setMsgSalvo(""), 2000);
-  } catch (erro) {
-    console.error("Erro ao exportar PDF:", erro);
-    setMsgSalvo("⚠ Erro ao exportar PDF");
+          * {
+            box-sizing: border-box;
+          }
+
+          body {
+            margin: 0;
+            color: #222;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 8px;
+          }
+
+          h1 {
+            margin: 0 0 2mm;
+            color: #5b1d1d;
+            font-size: 17px;
+            text-align: center;
+          }
+
+          .subtitulo {
+            margin-bottom: 4mm;
+            color: #555;
+            font-size: 8px;
+            text-align: center;
+          }
+
+          .secao {
+            margin: 0 0 3mm;
+            break-inside: avoid;
+          }
+
+          h2 {
+            margin: 0 0 1.5mm;
+            padding: 1.3mm 2mm;
+            background: #5b1d1d;
+            color: white;
+            font-size: 9px;
+            text-transform: uppercase;
+          }
+
+          .grade {
+            display: grid;
+            gap: 1.5mm;
+          }
+
+          .grade-2 {
+            grid-template-columns: 1fr 1fr;
+          }
+
+          .grade-3 {
+            grid-template-columns: 1fr 1fr 1fr;
+          }
+
+          .grade-4 {
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+          }
+
+          .campo {
+            display: flex;
+            min-height: 7mm;
+            align-items: end;
+            gap: 1mm;
+            border-bottom: 1px solid #777;
+          }
+
+          .rotulo {
+            color: #555;
+            font-size: 7px;
+            font-weight: bold;
+            white-space: nowrap;
+          }
+
+          .valor {
+            min-width: 8mm;
+            flex: 1;
+            padding-bottom: 0.5mm;
+            font-size: 8px;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+          }
+
+          th, td {
+            padding: 1mm;
+            border: 1px solid #888;
+            overflow-wrap: anywhere;
+            text-align: left;
+            vertical-align: top;
+          }
+
+          th {
+            background: #eadfce;
+            color: #321b16;
+            font-size: 7px;
+          }
+
+          td {
+            font-size: 7px;
+          }
+
+          .atributos th,
+          .atributos td {
+            text-align: center;
+          }
+
+          .pericias {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3mm;
+          }
+
+          .pericias th,
+          .pericias td {
+            padding: 0.7mm;
+            font-size: 6px;
+          }
+
+          .pericias th:first-child,
+          .pericias td:first-child {
+            width: 31%;
+          }
+
+          .linhas-anotacao {
+            height: 28mm;
+            background-image: repeating-linear-gradient(
+              to bottom,
+              transparent 0,
+              transparent 6mm,
+              #aaa 6mm,
+              #aaa 6.2mm
+            );
+          }
+
+          .pagina-2 {
+            break-before: page;
+            page-break-before: always;
+          }
+
+          .rodape {
+            margin-top: 3mm;
+            color: #666;
+            font-size: 7px;
+            text-align: right;
+          }
+
+          @media screen {
+            body {
+              max-width: 190mm;
+              margin: 10mm auto;
+              padding: 8mm;
+              box-shadow: 0 0 5mm #aaa;
+            }
+
+            .pagina-2 {
+              margin-top: 10mm;
+              padding-top: 5mm;
+              border-top: 2px dashed #aaa;
+            }
+          }
+        </style>
+      </head>
+      <body>
+        <h1>Tormenta20 — Ficha de Personagem</h1>
+        <div class="subtitulo">${escapar(nomePersonagem)}</div>
+
+        ${secao("Identificação", `
+          <div class="grade grade-3">
+            ${campo("Personagem", ficha.nome)}
+            ${campo("Jogador", ficha.jogador)}
+            ${campo("Raça", ficha.raca)}
+            ${campo("Origem", ficha.origem)}
+            ${campo("Classe e nível", classeExibida)}
+            ${campo("Divindade", ficha.divindade)}
+          </div>
+        `)}
+
+        ${secao("Atributos", `
+          <table class="atributos">
+            <tbody>
+              ${linhasAtributos.map(linha => `
+                <tr>${linha.map(valor => `<td>${escapar(texto(valor))}</td>`).join("")}</tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `)}
+
+        ${secao("Valores principais", `
+          <div class="grade grade-4">
+            ${campo("Nível", nivelTotal)}
+            ${campo("PV atuais / máximos", `${pvView.valor} / ${der.pvMax}`)}
+            ${campo("PM atuais / máximos", `${pmView.valor} / ${der.pmMax}`)}
+            ${campo("Defesa", defTotal)}
+            ${campo("RD", ficha.rd)}
+            ${campo("Deslocamento", `${deslocamentoFinal.valor} m`)}
+            ${campo("Experiência", ficha.experiencia)}
+            ${campo("Tamanho", ficha.tamanho)}
+          </div>
+        `)}
+
+        ${secao("Ataques", tabela(
+          ["Arma", "Teste", "Dano", "Crítico", "Tipo", "Alcance"],
+          linhasAtaques,
+          " "
+        ))}
+
+        ${secao("Armaduras e escudos", tabela(
+          ["Equipamento", "Tipo", "Defesa", "Penalidade"],
+          linhasDefesas,
+          " "
+        ))}
+
+        ${secao("Perícias", `
+          <div class="pericias">
+            ${tabelaPericiasEsquerda}
+            ${tabelaPericiasDireita}
+          </div>
+        `)}
+
+        ${secao("Equipamento e carga", `
+          ${tabela(
+            ["Item / descrição", "Quantidade", "Espaço unitário", "Espaço total"],
+            linhasItens,
+            " "
+          )}
+          <div class="grade grade-3" style="margin-top:2mm">
+            ${campo("Carga atual", totalEspaco)}
+            ${campo("Carga máxima", cargaMax)}
+            ${campo("Capacidade de levantar", `${10 * (Number(ficha.atributos?.FOR) || 10)} kg`)}
+          </div>
+        `)}
+
+        <div class="rodape">Página 1 — ${escapar(nomePersonagem)}</div>
+
+        <div class="pagina-2">
+          <h1>Detalhes do Personagem</h1>
+          <div class="subtitulo">${escapar(nomePersonagem)}</div>
+
+          ${secao("Proficiências", `
+            <div class="linhas-anotacao">${escapar(texto(ficha.proficiencias))}</div>
+          `)}
+
+          ${secao("Habilidades e poderes", tabela(
+            ["Poder / habilidade", "Categoria", "Descrição / efeito"],
+            linhasPoderes,
+            " "
+          ))}
+
+          ${secao(`Magias — CD ${cdMagia}`, tabela(
+            ["Magia", "Círculo", "Escola", "Tipo", "Execução, alcance e efeito"],
+            linhasMagias,
+            " "
+          ))}
+
+          ${secao("Anotações e histórico", `
+            <div class="linhas-anotacao">${escapar(texto(ficha.anotacoes))}</div>
+          `)}
+
+          ${secao("Observações sobre evolução de PV e PM", `
+            <div class="linhas-anotacao">${escapar(texto(ficha.evolucao?.observacoes))}</div>
+          `)}
+
+          <div class="rodape">Página 2 — ${escapar(nomePersonagem)}</div>
+        </div>
+        
+      </body>
+      </html>
+    `;
+
+    janelaImpressao.document.open();
+    janelaImpressao.document.write(html);
+    janelaImpressao.document.close();
+
+    setTimeout(() => {
+      if (janelaImpressao && !janelaImpressao.closed) {
+        janelaImpressao.focus();
+        janelaImpressao.print();
+      }
+    }, 700);
+
+
+    setMsgSalvo("✦ Ficha pronta para impressão");
     setTimeout(() => setMsgSalvo(""), 3000);
+  } catch (erro) {
+    console.error("Erro ao preparar ficha para impressão:", erro);
+  
+    if (janelaImpressao && !janelaImpressao.closed) {
+      try {
+        const corpo = janelaImpressao.document.body;
+  
+        corpo.innerHTML = "";
+        corpo.style.cssText = "font:16px Arial;padding:24px;color:#8b0000";
+  
+        const titulo = janelaImpressao.document.createElement("h1");
+        titulo.textContent = "Erro ao preparar a ficha";
+  
+        const detalhe = janelaImpressao.document.createElement("pre");
+        detalhe.style.whiteSpace = "pre-wrap";
+        detalhe.textContent = String(erro?.stack || erro);
+  
+        corpo.appendChild(titulo);
+        corpo.appendChild(detalhe);
+      } catch (erroAoMostrar) {
+        console.error("Também não foi possível mostrar o erro na aba:", erroAoMostrar);
+      }
+    }
+  
+    setMsgSalvo("⚠ Erro ao preparar a ficha — veja a nova aba");
+    setTimeout(() => setMsgSalvo(""), 4000);
   }
+ 
 }
 
   function sairConta() {
